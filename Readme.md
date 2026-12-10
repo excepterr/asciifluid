@@ -3,7 +3,7 @@
 <img src="./screenshots/ash_theme.png" alt="ash theme" width="64%" />
 
 <p>
-    <a href="https://github.com/excepterr/asciifluid/releases"><img src="https://img.shields.io/github/v/release/excepterr/asciimagnolia?style=flat-square&color=1a3e37&labelColor=0d1117" alt="Release" /></a>
+    <a href="https://github.com/excepterr/asciifluid/releases"><img src="https://img.shields.io/github/v/release/excepterr/asciifluid?style=flat-square&color=1a3e37&labelColor=0d1117" alt="Release" /></a>
     <img src="https://img.shields.io/badge/rust-stable-eceef2?style=flat-square&logo=rust&logoColor=eceef2&labelColor=0d1117" alt="Rust" />
     <img src="https://img.shields.io/badge/made%20with-%E2%9D%A4-b52626?style=flat-square&labelColor=0d1117&logo=heart&logoColor=b52626" alt="Made with love" />
     <img src="https://img.shields.io/badge/platform-linux_%26_windows-94a3b8?style=flat-square&labelColor=0d1117" alt="Platform" />
