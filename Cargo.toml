@@ -12,3 +12,22 @@ imgui = "0.11"
 opt-level = 3
 lto = true
 codegen-units = 1
+
+[package.metadata.deb]
+maintainer = "Your Name <your@email.com>"
+copyright = "2024, Your Name"
+license-file = ["LICENSE", "0"]
+extended-description = "ASCII fluid simulation with jelly effects"
+depends = "libx11-6, libxcursor1, libxrandr2, libxinerama1, libxi6, libgl1"
+section = "graphics"
+priority = "optional"
+assets = [
+    ["target/release/ascii_fluid", "usr/bin/", "755"],
+    ["README.md", "usr/share/doc/ascii_fluid/README", "644"],
+]
+
+[package.metadata.generate-rpm]
+assets = [
+    { source = "target/release/ascii_fluid", dest = "/usr/bin/ascii_fluid", mode = "755" },
+    { source = "README.md", dest = "/usr/share/doc/ascii_fluid/README", mode = "644" },
+]

@@ -1,0 +1,190 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    name: Build Linux (${{ matrix.format }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        format: [tar.gz, deb, rpm, appimage, pkg.tar.zst]
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libgl-dev libwayland-dev libxkbcommon-dev
+          if [ "${{ matrix.format }}" == "deb" ]; then
+            cargo install cargo-deb
+          elif [ "${{ matrix.format }}" == "rpm" ]; then
+            cargo install cargo-generate-rpm
+          elif [ "${{ matrix.format }}" == "appimage" ]; then
+            sudo apt-get install -y appstream
+            wget https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+            chmod +x linuxdeploy-x86_64.AppImage
+          fi
+      
+      - name: Build release
+        run: cargo build --release
+      
+      - name: Create tar.gz
+        if: matrix.format == 'tar.gz'
+        run: |
+          mkdir -p dist/ascii_fluid
+          cp target/release/ascii_fluid dist/ascii_fluid/
+          cp README.md dist/ascii_fluid/ 2>/dev/null || true
+          tar -czvf ascii_fluid-linux-x86_64.tar.gz -C dist ascii_fluid
+      
+      - name: Create deb
+        if: matrix.format == 'deb'
+        run: |
+          cargo deb --no-build --no-strip
+          mv target/debian/*.deb ascii_fluid-linux-x86_64.deb
+      
+      - name: Create rpm
+        if: matrix.format == 'rpm'
+        run: |
+          cargo generate-rpm
+          mv target/generate-rpm/*.rpm ascii_fluid-linux-x86_64.rpm
+      
+      - name: Create AppImage
+        if: matrix.format == 'appimage'
+        run: |
+          mkdir -p ascii_fluid.AppDir/usr/bin
+          cp target/release/ascii_fluid ascii_fluid.AppDir/usr/bin/
+          cat > ascii_fluid.AppDir/ascii_fluid.desktop << 'EOF'
+          [Desktop Entry]
+          Name=ASCII Fluid
+          Exec=ascii_fluid
+          Icon=ascii_fluid
+          Type=Application
+          Categories=Graphics;
+          EOF
+          ./linuxdeploy-x86_64.AppImage --appdir ascii_fluid.AppDir --output appimage
+          mv *.AppImage ascii_fluid-linux-x86_64.AppImage
+      
+      - name: Create Arch package
+        if: matrix.format == 'pkg.tar.zst'
+        run: |
+          mkdir -p arch_pkg/usr/bin
+          cp target/release/ascii_fluid arch_pkg/usr/bin/
+          cat > arch_pkg/PKGBUILD << 'EOF'
+          pkgname=ascii-fluid
+          pkgver=${{ github.ref_name }}
+          pkgrel=1
+          pkgdesc="ASCII fluid simulation"
+          arch=('x86_64')
+          url="https://github.com/${{ github.repository }}"
+          license=('MIT')
+          depends=('libx11' 'libxcursor' 'libxrandr' 'libxinerama' 'libxi' 'libgl')
+          source=()
+          package() {
+            install -Dm755 usr/bin/ascii_fluid "$pkgdir/usr/bin/ascii_fluid"
+          }
+          EOF
+          cd arch_pkg
+          makepkg -cCf --noconfirm --noprogress --nocheck
+          mv *.pkg.tar.zst ../ascii_fluid-linux-x86_64.pkg.tar.zst
+      
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ascii_fluid-linux-x86_64.${{ matrix.format }}
+          path: ascii_fluid-linux-x86_64.${{ matrix.format }}
+
+  build-windows:
+    name: Build Windows
+    runs-on: windows-latest
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+      
+      - name: Build release
+        run: cargo build --release
+      
+      - name: Create zip
+        shell: pwsh
+        run: |
+          mkdir dist
+          Copy-Item target/release/ascii_fluid.exe dist/
+          if (Test-Path README.md) { Copy-Item README.md dist/ }
+          Compress-Archive -Path dist/* -DestinationPath ascii_fluid-windows-x64.zip
+      
+      - name: Install Inno Setup
+        run: choco install innosetup
+      
+      - name: Create installer
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart('v')
+          @"
+          [Setup]
+          AppName=ASCII Fluid
+          AppVersion=$version
+          DefaultDirName={pf}\ASCII Fluid
+          DefaultGroupName=ASCII Fluid
+          OutputDir=.
+          OutputBaseFilename=ascii_fluid-windows-x64-setup
+          Compression=lzma
+          SolidCompression=yes
+
+          [Files]
+          Source: "dist\ascii_fluid.exe"; DestDir: "{app}"; Flags: ignoreversion
+          Source: "dist\README.md"; DestDir: "{app}"; Flags: ignoreversion
+
+          [Icons]
+          Name: "{group}\ASCII Fluid"; Filename: "{app}\ascii_fluid.exe"
+          Name: "{group}\Uninstall ASCII Fluid"; Filename: "{uninstallexe}"
+          "@ | Out-File -FilePath installer.iss -Encoding UTF8
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+      
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-binaries
+          path: |
+            ascii_fluid-windows-x64.zip
+            ascii_fluid-windows-x64-setup.exe
+
+  release:
+    name: Create Release
+    needs: [build-linux, build-windows]
+    runs-on: ubuntu-latest
+    
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          files: |
+            artifacts/**/*.tar.gz
+            artifacts/**/*.deb
+            artifacts/**/*.rpm
+            artifacts/**/*.AppImage
+            artifacts/**/*.pkg.tar.zst
+            artifacts/**/*.zip
+            artifacts/**/*.exe
+          draft: false
+          prerelease: false
+          generate_release_notes: true
