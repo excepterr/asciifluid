@@ -23,10 +23,8 @@ pub fn embedded(g: &Grid) -> Vec<u8> {
         let db = f * g.gw * g.gh;
         for j in 0..g.gh {
             for i in 0..g.gw {
-                let x = (i as f32 + 0.5) * BASE_W as f32 / g.gw as f32 - 0.5;
-                let y = (j as f32 + 0.5) * BASE_H as f32 / g.gh as f32 - 0.5;
-                let x = x.clamp(0.0, (BASE_W - 1) as f32);
-                let y = y.clamp(0.0, (BASE_H - 1) as f32);
+                let x = ((i as f32 + 0.5) * BASE_W as f32 / g.gw as f32 - 0.5).clamp(0.0, (BASE_W - 1) as f32);
+                let y = ((j as f32 + 0.5) * BASE_H as f32 / g.gh as f32 - 0.5).clamp(0.0, (BASE_H - 1) as f32);
                 let x0 = x.floor() as usize; let y0 = y.floor() as usize;
                 let x1 = (x0 + 1).min(BASE_W - 1); let y1 = (y0 + 1).min(BASE_H - 1);
                 let tx = x - x0 as f32; let ty = y - y0 as f32;
@@ -34,7 +32,7 @@ pub fn embedded(g: &Grid) -> Vec<u8> {
                 let b = raw[sb + y0 * BASE_W + x1] as f32;
                 let c = raw[sb + y1 * BASE_W + x0] as f32;
                 let d = raw[sb + y1 * BASE_W + x1] as f32;
-                out[db + j * g.gw + i] = (((a * (1.0 - tx) + b * tx) * (1.0 - ty) + (c * (1.0 - tx) + d * tx) * ty)).round() as u8;
+                out[db + j * g.gw + i] = ((a * (1.0 - tx) + b * tx) * (1.0 - ty) + (c * (1.0 - tx) + d * tx) * ty).round() as u8;
             }
         }
     }

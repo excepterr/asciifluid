@@ -28,7 +28,7 @@ fn main() {
     let mut g = Grid::from_cols(cfg.cols);
     let mut files = video::scan_files();
     let mut video_path = cfg.video.clone();
-    if !std::path::Path::new(&video_path).exists() {
+    if !video_path.is_empty() && !std::path::Path::new(&video_path).exists() {
         let base = std::path::Path::new(&video_path)
             .file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
         video_path = files.iter().find(|f| f.ends_with(&base))
@@ -110,7 +110,7 @@ fn main() {
 
         let hold = 20usize;
         let cycle = 2 * nframes + 2 * hold;
-        let p = ((frame as f32 / 60.0 * 30.0 * st.speed) as usize) % cycle;
+        let p = ((frame as f32 / 60.0 * 24.0 * st.speed) as usize) % cycle;
         let vf = if p < nframes { p }
             else if p < nframes + hold { nframes - 1 }
             else if p < 2 * nframes + hold { 2 * nframes + hold - 1 - p }
