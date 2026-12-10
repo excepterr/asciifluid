@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::PathBuf;
 
 #[derive(Clone)]
 pub struct Config {
@@ -29,11 +29,21 @@ impl Default for Config {
     }
 }
 
-const PATH: &str = "config.cfg";
+fn path() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(app) = std::env::var("APPDATA") {
+            return PathBuf::from(app).join("asciimagnolia").join("config.cfg");
+        }
+    }
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+    let xdg = std::env::var("XDG_CONFIG_HOME").unwrap_or_else(|_| format!("{}/.config", home));
+    PathBuf::from(xdg).join("asciimagnolia").join("config.cfg")
+}
 
 pub fn load() -> Config {
     let mut c = Config::default();
-    let Ok(s) = std::fs::read_to_string(PATH) else { return c };
+    let Ok(s) = std::fs::read_to_string(path()) else { return c };
     let mut m: HashMap<String, String> = HashMap::new();
     for line in s.lines() {
         if let Some((k, v)) = line.split_once('=') {
@@ -60,10 +70,12 @@ pub fn load() -> Config {
 }
 
 pub fn save(c: &Config) {
+    let p = path();
+    if let Some(parent) = p.parent() { let _ = std::fs::create_dir_all(parent); }
     let s = format!(
         "theme={}\ncols={}\nspeed={}\ngain={}\nfont_family={}\nfont_size={}\nvideo={}\nstart={}\nend={}\ncrop={},{},{},{}\nstabilize={}\nui_open={}\n",
         c.theme, c.cols, c.speed, c.gain, c.font_family, c.font_size, c.video, c.start, c.end,
         c.crop[0], c.crop[1], c.crop[2], c.crop[3], c.stabilize, c.ui_open
     );
-    let _ = std::fs::write(Path::new(PATH), s);
+    let _ = std::fs::write(p, s);
 }

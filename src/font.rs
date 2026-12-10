@@ -11,42 +11,124 @@ pub struct UiFont {
     pub family: String,
 }
 
-pub fn families() -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    if let Ok(o) = Command::new("fc-list").args([":", "family"]).output() {
-        let s = String::from_utf8_lossy(&o.stdout);
-        for line in s.lines() {
-            if let Some(f) = line.split(',').next() {
-                let f = f.trim().to_string();
-                if !f.is_empty() && !out.iter().any(|x| x.eq_ignore_ascii_case(&f)) {
-                    out.push(f);
+fn system_font_paths() -> Vec<std::path::PathBuf> {
+    let mut v = Vec::new();
+    #[cfg(target_os = "windows")]
+    {
+        let root = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
+        let dir = std::path::PathBuf::from(root).join("Fonts");
+        for name in ["segoeui.ttf", "arial.ttf", "tahoma.ttf", "calibri.ttf", "consola.ttf"] {
+            v.push(dir.join(name));
+        }
+        if let Ok(rd) = std::fs::read_dir(&dir) {
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.extension().and_then(|x| x.to_str()).map(|x| x.eq_ignore_ascii_case("ttf")).unwrap_or(false) {
+                    v.push(p);
                 }
             }
         }
     }
+    #[cfg(target_os = "macos")]
+    {
+        for p in [
+            "/System/Library/Fonts/Supplemental/Arial.ttf",
+            "/System/Library/Fonts/Supplemental/Helvetica.ttf",
+            "/Library/Fonts/Arial.ttf",
+            "/System/Library/Fonts/Menlo.ttc",
+        ] {
+            v.push(std::path::PathBuf::from(p));
+        }
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        if let Ok(o) = Command::new("fc-match").args(["-f", "%{file}", "sans-serif"]).output() {
+            let p = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            if !p.is_empty() { v.push(std::path::PathBuf::from(p)); }
+        }
+        for p in [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/TTF/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+            "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
+            "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+        ] {
+            v.push(std::path::PathBuf::from(p));
+        }
+    }
+    v
+}
+
+pub fn families() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        if let Ok(o) = Command::new("fc-list").args([":", "family"]).output() {
+            let s = String::from_utf8_lossy(&o.stdout);
+            for line in s.lines() {
+                if let Some(f) = line.split(',').next() {
+                    let f = f.trim().to_string();
+                    if !f.is_empty() && !out.iter().any(|x| x.eq_ignore_ascii_case(&f)) { out.push(f); }
+                }
+            }
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let root = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
+        if let Ok(rd) = std::fs::read_dir(std::path::PathBuf::from(root).join("Fonts")) {
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.extension().and_then(|x| x.to_str()).map(|x| x.eq_ignore_ascii_case("ttf")).unwrap_or(false) {
+                    if let Some(stem) = p.file_stem().and_then(|x| x.to_str()) {
+                        let f = stem.to_string();
+                        if !out.iter().any(|x| x.eq_ignore_ascii_case(&f)) { out.push(f); }
+                    }
+                }
+            }
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        for f in ["Arial", "Helvetica", "Menlo", "Courier New"] { out.push(f.to_string()); }
+    }
     out.sort();
+    if out.is_empty() { out.push("System".into()); }
     out
 }
 
 fn resolve(requested: &str, installed: &[String]) -> String {
-    if installed.iter().any(|f| f.eq_ignore_ascii_case(requested)) {
-        return requested.to_string();
+    if installed.iter().any(|f| f.eq_ignore_ascii_case(requested)) { return requested.to_string(); }
+    for pref in ["Inter", "JetBrains Mono", "Fira Code", "IBM Plex Mono", "Ubuntu", "Cantarell", "Noto Sans", "DejaVu Sans", "Segoe UI", "Arial"] {
+        if installed.iter().any(|f| f.eq_ignore_ascii_case(pref)) { return pref.to_string(); }
     }
-    for pref in ["Inter", "JetBrains Mono", "Fira Code", "IBM Plex Mono", "Ubuntu", "Cantarell", "Noto Sans", "DejaVu Sans"] {
-        if installed.iter().any(|f| f.eq_ignore_ascii_case(pref)) {
-            return pref.to_string();
-        }
-    }
-    installed.first().cloned().unwrap_or_else(|| "sans-serif".into())
+    installed.first().cloned().unwrap_or_else(|| "System".into())
 }
 
 pub fn resolve_bytes(requested: &str, installed: &[String]) -> Option<(Vec<u8>, String)> {
     let fam = resolve(requested, installed);
-    let path = Command::new("fc-match").args(["-f", "%{file}", &fam]).output().ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .filter(|p| !p.is_empty())?;
-    let bytes = std::fs::read(&path).ok()?;
-    Some((bytes, fam))
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        if let Ok(o) = Command::new("fc-match").args(["-f", "%{file}", &fam]).output() {
+            let p = String::from_utf8_lossy(&o.stdout).trim().to_string();
+            if !p.is_empty() {
+                if let Ok(b) = std::fs::read(&p) { return Some((b, fam)); }
+            }
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let root = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
+        let dir = std::path::PathBuf::from(root).join("Fonts");
+        let cand = dir.join(format!("{}.ttf", fam.to_lowercase().replace(' ', "")));
+        if let Ok(b) = std::fs::read(&cand) { return Some((b, fam)); }
+    }
+    for p in system_font_paths() {
+        if let Ok(b) = std::fs::read(&p) {
+            if Font::try_from_vec(b.clone()).is_some() { return Some((b, fam)); }
+        }
+    }
+    None
 }
 
 impl UiFont {
@@ -76,9 +158,7 @@ impl UiFont {
 
     pub fn measure(&self, s: &str, size: u32) -> f32 {
         let mut w = 0.0;
-        for c in s.chars() {
-            if let Some(g) = self.glyph(c, size) { w += g.adv; }
-        }
+        for c in s.chars() { if let Some(g) = self.glyph(c, size) { w += g.adv; } }
         w
     }
 

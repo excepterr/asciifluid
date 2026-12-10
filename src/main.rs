@@ -31,14 +31,10 @@ fn main() {
     if !std::path::Path::new(&video_path).exists() {
         let base = std::path::Path::new(&video_path)
             .file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-        if let Some(p) = files.iter().find(|f| f.ends_with(&base)) {
-            video_path = p.clone();
-        } else if let Some(p) = files.first() {
-            video_path = p.clone();
-        } else {
-            eprintln!("video not found: put a clip into ./videos or ~/videos, or set video=... in config.cfg");
-            std::process::exit(1);
-        }
+        video_path = files.iter().find(|f| f.ends_with(&base))
+            .or_else(|| files.first())
+            .cloned()
+            .unwrap_or_default();
     }
     let mut raw = video::load(&g, &video_path, &cfg.start, &cfg.end, &cfg.crop);
     if cfg.stabilize { video::stabilize(&g, &mut raw); }
