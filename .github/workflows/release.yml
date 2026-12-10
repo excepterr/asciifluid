@@ -2,69 +2,90 @@ name: Release
 
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  build-linux:
-    name: Build Linux (${{ matrix.format }})
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        format: [tar.gz, deb, rpm, appimage, pkg.tar.zst]
-    
+  linux:
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-      
-      - name: Install dependencies
+      - uses: dtolnay/rust-toolchain@stable
+      - name: System deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libgl-dev libwayland-dev libxkbcommon-dev
-          if [ "${{ matrix.format }}" == "deb" ]; then
-            cargo install cargo-deb
-          elif [ "${{ matrix.format }}" == "rpm" ]; then
-            cargo install cargo-generate-rpm
-          elif [ "${{ matrix.format }}" == "appimage" ]; then
-            sudo apt-get install -y appstream
-            wget https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
-            chmod +x linuxdeploy-x86_64.AppImage
-          fi
-      
-      - name: Build release
+          sudo apt-get install -y libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev libxi-dev libgl-dev libwayland-dev libxkbcommon-dev zstd rpm patchelf file
+          sudo gem install fpm --no-document
+      - name: Ensure docs exist
+        run: |
+          [ -f README.md ] || printf '# ascii_fluid\n\nASCII bloom: fluid smoke + jelly flower.\n' > README.md
+          [ -f LICENSE ] || printf 'MIT License\n\nCopyright (c) 2026 excepterr\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the "Software"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.\n' > LICENSE
+      - name: Version
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          [ "$GITHUB_REF_TYPE" = "tag" ] || V="0.0.0"
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+      - name: Build
         run: cargo build --release
-      
-      - name: Create tar.gz
-        if: matrix.format == 'tar.gz'
+      - name: tar.gz
         run: |
           mkdir -p dist/ascii_fluid
           cp target/release/ascii_fluid dist/ascii_fluid/
-          cp README.md dist/ascii_fluid/ 2>/dev/null || true
-          tar -czvf ascii_fluid-linux-x86_64.tar.gz -C dist ascii_fluid
-      
-      - name: Create deb
-        if: matrix.format == 'deb'
+          cp README.md LICENSE dist/ascii_fluid/
+          if [ -d videos ]; then cp -r videos dist/ascii_fluid/; fi
+          tar -czf ascii_fluid-linux-x86_64.tar.gz -C dist ascii_fluid
+      - name: deb and rpm
         run: |
-          cargo deb --no-build --no-strip
-          mv target/debian/*.deb ascii_fluid-linux-x86_64.deb
-      
-      - name: Create rpm
-        if: matrix.format == 'rpm'
+          mkdir -p pkgroot/usr/bin pkgroot/usr/share/doc/ascii_fluid
+          cp target/release/ascii_fluid pkgroot/usr/bin/
+          cp README.md LICENSE pkgroot/usr/share/doc/ascii_fluid/
+          fpm -s dir -t deb -n ascii-fluid -v "$VERSION" --architecture amd64 \
+            --description "ASCII bloom fluid with jelly dismemberment" \
+            --license MIT --maintainer "excepterr <excepterr@users.noreply.github.com>" \
+            --depends libx11-6 --depends libxcursor1 --depends libxrandr2 \
+            --depends libxinerama1 --depends libxi6 --depends libgl1 \
+            -C pkgroot -p ascii_fluid-linux-x86_64.deb .
+          fpm -s dir -t rpm -n ascii-fluid -v "$VERSION" --architecture x86_64 \
+            --description "ASCII bloom fluid with jelly dismemberment" \
+            --license MIT --maintainer "excepterr <excepterr@users.noreply.github.com>" \
+            --depends libX11 --depends libXcursor --depends libXrandr \
+            --depends libXinerama --depends libXi --depends mesa-libGL \
+            -C pkgroot -p ascii_fluid-linux-x86_64.rpm .
+      - name: Arch pkg.tar.zst
         run: |
-          cargo generate-rpm
-          mv target/generate-rpm/*.rpm ascii_fluid-linux-x86_64.rpm
-      
-      - name: Create AppImage
-        if: matrix.format == 'appimage'
+          mkdir -p archroot/usr/bin
+          cp target/release/ascii_fluid archroot/usr/bin/
+          cat > archroot/.PKGINFO <<EOF
+          pkgname = ascii-fluid
+          pkgbase = ascii-fluid
+          pkgver = $VERSION
+          pkgrel = 1
+          pkgdesc = ASCII bloom fluid with jelly dismemberment
+          url = https://github.com/$GITHUB_REPOSITORY
+          arch = x86_64
+          license = MIT
+          packager = GitHub Actions <actions@github.com>
+          EOF
+          tar --zstd -cf ascii_fluid-linux-x86_64.pkg.tar.zst -C archroot .PKGINFO usr
+      - name: AppImage
         run: |
-          mkdir -p ascii_fluid.AppDir/usr/bin
-          cp target/release/ascii_fluid ascii_fluid.AppDir/usr/bin/
-          cat > ascii_fluid.AppDir/ascii_fluid.desktop << 'EOF'
+          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          chmod +x linuxdeploy-x86_64.AppImage
+          python3 - <<'EOF'
+          import zlib, struct
+          w = h = 256
+          raw = b''.join(b'\x00' + bytes((26, 62, 55)) * w for _ in range(h))
+          def chunk(t, d):
+              return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+          png = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b'')
+          open('ascii_fluid.png', 'wb').write(png)
+          EOF
+          mkdir -p AppDir/usr/bin
+          cp target/release/ascii_fluid AppDir/usr/bin/
+          cat > ascii_fluid.desktop <<'EOF'
           [Desktop Entry]
           Name=ASCII Fluid
           Exec=ascii_fluid
@@ -72,119 +93,86 @@ jobs:
           Type=Application
           Categories=Graphics;
           EOF
-          ./linuxdeploy-x86_64.AppImage --appdir ascii_fluid.AppDir --output appimage
-          mv *.AppImage ascii_fluid-linux-x86_64.AppImage
-      
-      - name: Create Arch package
-        if: matrix.format == 'pkg.tar.zst'
-        run: |
-          mkdir -p arch_pkg/usr/bin
-          cp target/release/ascii_fluid arch_pkg/usr/bin/
-          cat > arch_pkg/PKGBUILD << 'EOF'
-          pkgname=ascii-fluid
-          pkgver=${{ github.ref_name }}
-          pkgrel=1
-          pkgdesc="ASCII fluid simulation"
-          arch=('x86_64')
-          url="https://github.com/${{ github.repository }}"
-          license=('MIT')
-          depends=('libx11' 'libxcursor' 'libxrandr' 'libxinerama' 'libxi' 'libgl')
-          source=()
-          package() {
-            install -Dm755 usr/bin/ascii_fluid "$pkgdir/usr/bin/ascii_fluid"
-          }
-          EOF
-          cd arch_pkg
-          makepkg -cCf --noconfirm --noprogress --nocheck
-          mv *.pkg.tar.zst ../ascii_fluid-linux-x86_64.pkg.tar.zst
-      
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
+          ./linuxdeploy-x86_64.AppImage --appimage-extract-and-run \
+            --appdir AppDir --desktop-file ascii_fluid.desktop \
+            --icon-file ascii_fluid.png --output appimage
+          for f in *.AppImage; do
+            case "$f" in linuxdeploy*) ;; *) mv "$f" ascii_fluid-linux-x86_64.AppImage ;; esac
+          done
+      - uses: actions/upload-artifact@v4
         with:
-          name: ascii_fluid-linux-x86_64.${{ matrix.format }}
-          path: ascii_fluid-linux-x86_64.${{ matrix.format }}
+          name: linux
+          if-no-files-found: error
+          path: |
+            ascii_fluid-linux-x86_64.tar.gz
+            ascii_fluid-linux-x86_64.deb
+            ascii_fluid-linux-x86_64.rpm
+            ascii_fluid-linux-x86_64.pkg.tar.zst
+            ascii_fluid-linux-x86_64.AppImage
 
-  build-windows:
-    name: Build Windows
+  windows:
     runs-on: windows-latest
-    
     steps:
       - uses: actions/checkout@v4
-      
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-      
-      - name: Build release
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Ensure docs exist
+        shell: pwsh
+        run: |
+          if (-not (Test-Path README.md)) { Set-Content README.md "# ascii_fluid`n" }
+          if (-not (Test-Path LICENSE)) { Set-Content LICENSE "MIT License`nCopyright (c) 2026 excepterr`n" }
+      - name: Build
         run: cargo build --release
-      
-      - name: Create zip
+      - name: zip
         shell: pwsh
         run: |
-          mkdir dist
+          New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item target/release/ascii_fluid.exe dist/
-          if (Test-Path README.md) { Copy-Item README.md dist/ }
+          Copy-Item README.md, LICENSE dist/
+          if (Test-Path videos) { Copy-Item -Recurse videos dist/ }
           Compress-Archive -Path dist/* -DestinationPath ascii_fluid-windows-x64.zip
-      
-      - name: Install Inno Setup
-        run: choco install innosetup
-      
-      - name: Create installer
+      - name: Installer
         shell: pwsh
         run: |
-          $version = "${{ github.ref_name }}".TrimStart('v')
+          choco install innosetup -y --no-progress
+          $v = "$env:GITHUB_REF_NAME".TrimStart('v')
+          if ($env:GITHUB_REF_TYPE -ne 'tag') { $v = '0.0.0' }
           @"
           [Setup]
           AppName=ASCII Fluid
-          AppVersion=$version
-          DefaultDirName={pf}\ASCII Fluid
+          AppVersion=$v
+          DefaultDirName={autopf}\ASCII Fluid
           DefaultGroupName=ASCII Fluid
           OutputDir=.
           OutputBaseFilename=ascii_fluid-windows-x64-setup
           Compression=lzma
           SolidCompression=yes
-
           [Files]
           Source: "dist\ascii_fluid.exe"; DestDir: "{app}"; Flags: ignoreversion
-          Source: "dist\README.md"; DestDir: "{app}"; Flags: ignoreversion
-
+          Source: "dist\README.md"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+          Source: "dist\LICENSE"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+          Source: "dist\videos\*"; DestDir: "{app}\videos"; Flags: ignoreversion skipifsourcedoesntexist recursesubdirs
           [Icons]
           Name: "{group}\ASCII Fluid"; Filename: "{app}\ascii_fluid.exe"
           Name: "{group}\Uninstall ASCII Fluid"; Filename: "{uninstallexe}"
           "@ | Out-File -FilePath installer.iss -Encoding UTF8
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
-      
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: windows-binaries
+          name: windows
+          if-no-files-found: error
           path: |
             ascii_fluid-windows-x64.zip
             ascii_fluid-windows-x64-setup.exe
 
   release:
-    name: Create Release
-    needs: [build-linux, build-windows]
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [linux, windows]
     runs-on: ubuntu-latest
-    
     steps:
-      - uses: actions/checkout@v4
-      
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           path: artifacts
-      
-      - name: Create Release
-        uses: softprops/action-gh-release@v1
+      - uses: softprops/action-gh-release@v2
         with:
-          files: |
-            artifacts/**/*.tar.gz
-            artifacts/**/*.deb
-            artifacts/**/*.rpm
-            artifacts/**/*.AppImage
-            artifacts/**/*.pkg.tar.zst
-            artifacts/**/*.zip
-            artifacts/**/*.exe
-          draft: false
-          prerelease: false
+          files: artifacts/**/*
           generate_release_notes: true
