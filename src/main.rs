@@ -17,7 +17,7 @@ fn main() {
     let cfg = config::load();
     let installed = font::families();
     let (bytes, fam) = font::resolve_bytes(&cfg.font_family, &installed)
-        .expect("не найден ни один системный шрифт");
+        .expect("no system font found");
     let mut ui_font = font::UiFont::load(&fam, &installed).unwrap();
     let mut families = installed;
     if !families.iter().any(|f| f.eq_ignore_ascii_case(&fam)) {
@@ -36,7 +36,7 @@ fn main() {
         } else if let Some(p) = files.first() {
             video_path = p.clone();
         } else {
-            eprintln!("видео не найдено: положи файл в ./videos или ~/videos, либо поправь video=... в config.cfg");
+            eprintln!("video not found: put a clip into ./videos or ~/videos, or set video=... in config.cfg");
             std::process::exit(1);
         }
     }
@@ -82,7 +82,7 @@ fn main() {
         if f1 && !f1_prev { st.open = !st.open; st.save = true; }
         f1_prev = f1;
         if window.is_key_down(Key::R) { st.reset = true; }
-        if release { /* ImGui сам отпускает drag */ }
+        if release { /* ImGui releases the drag by itself */ }
 
         let panel_rect = gui.panel;
         let over_panel = st.open && (

@@ -14,11 +14,11 @@ pub fn load(g: &Grid, path: &str, start: &str, end: &str, crop: &[u32; 4]) -> Ve
         ])
         .stdout(Stdio::piped())
         .spawn()
-        .expect("ffmpeg не найден");
+        .expect("ffmpeg not found");
     let mut buf = Vec::new();
     child.stdout.take().unwrap().read_to_end(&mut buf).unwrap();
     let _ = child.wait();
-    assert!(buf.len() >= g.gw * g.gh, "не удалось декодиров {}", path);
+    assert!(buf.len() >= g.gw * g.gh, "failed to decode {}", path);
     buf
 }
 

@@ -1,0 +1,120 @@
+{
+  "title": "ASCII Bloom — Fluid",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.jpg",
+  "description": "Video-driven ASCII bloom with the desktop app's fluid smoke, jelly destruction and zoom. Smoke collides with the bloom and tears it apart like in the Rust build. Settings live in Wallpaper Engine properties.",
+  "tags": ["Abstract", "Nature"],
+  "contentrating": "Everyone",
+  "general": {
+    "properties": {
+      "theme": {
+        "order": 0,
+        "text": "Theme",
+        "type": "combo",
+        "value": "0",
+        "options": [
+          { "label": "Ash", "value": "0" },
+          { "label": "Teal", "value": "1" },
+          { "label": "Coral", "value": "2" },
+          { "label": "Iris", "value": "3" }
+        ]
+      },
+      "density": {
+        "order": 1,
+        "text": "Density (columns)",
+        "type": "slider",
+        "value": 200,
+        "min": 80,
+        "max": 320,
+        "step": 1
+      },
+      "speed": {
+        "order": 2,
+        "text": "Speed",
+        "type": "slider",
+        "value": 1.5,
+        "min": 0.25,
+        "max": 3.0,
+        "step": 0.05,
+        "fraction": true,
+        "precision": 2
+      },
+      "brightness": {
+        "order": 3,
+        "text": "Brightness",
+        "type": "slider",
+        "value": 1.0,
+        "min": 0.5,
+        "max": 3.0,
+        "step": 0.05,
+        "fraction": true,
+        "precision": 2
+      },
+      "zoom": {
+        "order": 4,
+        "text": "Zoom",
+        "type": "slider",
+        "value": 1.0,
+        "min": 0.5,
+        "max": 2.5,
+        "step": 0.01,
+        "fraction": true,
+        "precision": 2
+      },
+      "offsetx": {
+        "order": 5,
+        "text": "Offset X",
+        "type": "slider",
+        "value": 0.0,
+        "min": -0.5,
+        "max": 0.5,
+        "step": 0.005,
+        "fraction": true,
+        "precision": 3
+      },
+      "offsety": {
+        "order": 6,
+        "text": "Offset Y",
+        "type": "slider",
+        "value": 0.0,
+        "min": -0.5,
+        "max": 0.5,
+        "step": 0.005,
+        "fraction": true,
+        "precision": 3
+      },
+      "fluid": {
+        "order": 7,
+        "text": "Fluid smoke",
+        "type": "slider",
+        "value": 0.6,
+        "min": 0.0,
+        "max": 1.0,
+        "step": 0.01,
+        "fraction": true,
+        "precision": 2
+      },
+      "stabilize": {
+        "order": 8,
+        "text": "Stabilize",
+        "type": "bool",
+        "value": true
+      },
+      "fps": {
+        "order": 9,
+        "text": "FPS limit",
+        "type": "slider",
+        "value": 60,
+        "min": 15,
+        "max": 144,
+        "step": 1
+      },
+      "video": {
+        "order": 10,
+        "text": "Video file",
+        "type": "file"
+      }
+    }
+  }
+}
