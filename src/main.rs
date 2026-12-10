@@ -1,8 +1,8 @@
-mod imgui_sw;
 mod config;
 mod fluid;
 mod font;
 mod grid;
+mod imgui_sw;
 mod jelly;
 mod render;
 mod theme;
@@ -13,11 +13,21 @@ use fluid::DT;
 use grid::Grid;
 use minifb::{Key, MouseButton, MouseMode, Window, WindowOptions};
 
+const BUILTIN_NAME: &str = "blooming_whiterose_flower_720.mp4";
+
+fn pick(files: &[String], i: usize) -> String {
+    match files.get(i) {
+        Some(s) if s == BUILTIN_NAME => String::new(),
+        Some(s) => s.clone(),
+        None => String::new(),
+    }
+}
+
 fn main() {
     let cfg = config::load();
     let installed = font::families();
     let (bytes, fam) = font::resolve_bytes(&cfg.font_family, &installed)
-        .expect("no system font found");
+        .expect("не найден ни один системный шрифт");
     let mut ui_font = font::UiFont::load(&fam, &installed).unwrap();
     let mut families = installed;
     if !families.iter().any(|f| f.eq_ignore_ascii_case(&fam)) {
@@ -27,14 +37,11 @@ fn main() {
 
     let mut g = Grid::from_cols(cfg.cols);
     let mut files = video::scan_files();
-    let mut video_path = cfg.video.clone();
+    files.retain(|f| f.rsplit('/').next().unwrap_or(f) != BUILTIN_NAME);
+    files.insert(0, BUILTIN_NAME.into());
+    let mut video_path = pick(&files, files.iter().position(|f| *f == cfg.video).unwrap_or(0));
     if !video_path.is_empty() && !std::path::Path::new(&video_path).exists() {
-        let base = std::path::Path::new(&video_path)
-            .file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-        video_path = files.iter().find(|f| f.ends_with(&base))
-            .or_else(|| files.first())
-            .cloned()
-            .unwrap_or_default();
+        video_path = String::new();
     }
     let mut raw = video::load(&g, &video_path, &cfg.start, &cfg.end, &cfg.crop);
     if cfg.stabilize { video::stabilize(&g, &mut raw); }
@@ -51,7 +58,7 @@ fn main() {
         theme::index_of(&cfg.theme), cfg.ui_open, cfg.stabilize,
     );
     st.font_idx = families.iter().position(|f| f.eq_ignore_ascii_case(&fam)).unwrap_or(0);
-    st.file_idx = files.iter().position(|f| f == &video_path).unwrap_or(0);
+    st.file_idx = files.iter().position(|f| *f == cfg.video).unwrap_or(0);
 
     let mut window = Window::new("ascii bloom", g.win_w, g.win_h,
         WindowOptions { resize: false, ..WindowOptions::default() }).unwrap();
@@ -78,9 +85,9 @@ fn main() {
         if f1 && !f1_prev { st.open = !st.open; st.save = true; }
         f1_prev = f1;
         if window.is_key_down(Key::R) { st.reset = true; }
-        if release { /* ImGui releases the drag by itself */ }
+        if release { /* ImGui сам отпускает drag */ }
 
-        let panel_rect = gui.panel;
+        let panel_rect = (g.win_w as f32 - 352.0, 12.0, 340.0, g.win_h as f32 - 24.0);
         let over_panel = st.open && (
             (mouse.0 >= panel_rect.0 && mouse.0 <= panel_rect.0 + panel_rect.2
                 && mouse.1 >= panel_rect.1 && mouse.1 <= panel_rect.1 + panel_rect.3)
@@ -149,7 +156,7 @@ fn main() {
         if st.reset { st.reset = false; fluid = fluid::Fluid::new(&g); jelly = jelly::Jelly::new(&g); }
         if let Some(cols) = st.apply_cols.take() {
             g = Grid::from_cols(cols);
-            let path = files.get(st.file_idx).cloned().unwrap_or_else(|| video_path.clone());
+            let path = pick(&files, st.file_idx);
             raw = video::load(&g, &path, &cfg.start, &cfg.end, &cfg.crop);
             if st.stabilize { video::stabilize(&g, &mut raw); }
             nframes = raw.len() / (g.gw * g.gh);
@@ -161,7 +168,7 @@ fn main() {
         }
         if st.reload_video {
             st.reload_video = false;
-            let path = files.get(st.file_idx).cloned().unwrap_or_else(|| video_path.clone());
+            let path = pick(&files, st.file_idx);
             raw = video::load(&g, &path, &cfg.start, &cfg.end, &cfg.crop);
             if st.stabilize { video::stabilize(&g, &mut raw); }
             nframes = raw.len() / (g.gw * g.gh);
@@ -169,6 +176,7 @@ fn main() {
             jelly = jelly::Jelly::new(&g);
         }
         if let Some(path) = st.load_path.take() {
+            let path = if path == BUILTIN_NAME { String::new() } else { path };
             video_path = path.clone();
             raw = video::load(&g, &path, &cfg.start, &cfg.end, &cfg.crop);
             if st.stabilize { video::stabilize(&g, &mut raw); }
@@ -185,7 +193,12 @@ fn main() {
                 }
             }
         }
-        if st.rescan { st.rescan = false; files = video::scan_files(); }
+        if st.rescan {
+            st.rescan = false;
+            files = video::scan_files();
+            files.retain(|f| f.rsplit('/').next().unwrap_or(f) != BUILTIN_NAME);
+            files.insert(0, BUILTIN_NAME.into());
+        }
         if st.save {
             st.save = false;
             let mut c = cfg.clone();
@@ -194,7 +207,7 @@ fn main() {
             c.font_size = st.font_size as u32;
             c.font_family = families.get(st.font_idx).cloned().unwrap_or(c.font_family);
             c.ui_open = st.open; c.stabilize = st.stabilize;
-            if let Some(p) = files.get(st.file_idx) { c.video = p.clone(); }
+            c.video = pick(&files, st.file_idx);
             config::save(&c);
         }
 
@@ -208,6 +221,6 @@ fn main() {
     c.font_size = st.font_size as u32;
     c.font_family = families.get(st.font_idx).cloned().unwrap_or(c.font_family);
     c.ui_open = st.open; c.stabilize = st.stabilize;
-    if let Some(p) = files.get(st.file_idx) { c.video = p.clone(); }
+    c.video = pick(&files, st.file_idx);
     config::save(&c);
 }
