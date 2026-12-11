@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./screenshots/ash_theme.png" alt="ash theme" width="64%" />
+<img src="./screenshots/iris_theme_0.png" alt="ash theme" width="64%" />
 
 <p>
     <a href="https://github.com/excepterr/asciifluid/releases"><img src="https://img.shields.io/github/v/release/excepterr/asciifluid?style=flat-square&color=1a3e37&labelColor=0d1117" alt="Release" /></a>
@@ -87,21 +87,21 @@ system TTFs on macOS); override live in the panel or via `font_family` in the co
 <table align="center" border="0">
   <tr>
     <td align="center" width="50%">
-      <img src="./screenshots/ash_theme.png" width="100%" /><br>
+      <img src="./screenshots/ash_theme_0.png" width="100%" /><br>
       <b>Ash</b>
     </td>
     <td align="center" width="50%">
-      <img src="./screenshots/teal_theme.png" width="100%" /><br>
+      <img src="./screenshots/teal_theme_0.png" width="100%" /><br>
       <b>Teal</b>
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="./screenshots/coral_theme.png" width="100%" /><br>
+      <img src="./screenshots/coral_theme_0.png" width="100%" /><br>
       <b>Coral</b>
     </td>
     <td align="center" width="50%">
-      <img src="./screenshots/iris_theme.png" width="100%" /><br>
+      <img src="./screenshots/iris_theme_0.png" width="100%" /><br>
       <b>Iris</b>
     </td>
   </tr>
